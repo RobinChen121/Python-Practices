@@ -173,6 +173,9 @@ plt.fill_between(
     alpha=0.15,
     label="95% Prediction Interval",
 )
+# Prediction interval coverage
+coverage_95 = np.mean((test_data >= lower_bound) & (test_data <= upper_bound)) * 100
+print(f"95% Interval Coverage: {coverage_95:.2f}%")
 
 # Training / testing split
 plt.axvline(x=train_len, color="gray", linestyle="--", label="Train/Test Split")

@@ -47,7 +47,7 @@ torch.manual_seed(seed)
 
 epoch_num = 300
 seq_length = 12  # 用过去几个月的数据预测未来
-pred_length = 1  # 预测未来几个月
+pred_length = 1  # 预测未来几个月，小于等于 seq_length
 season_length = 12
 
 learning_rate = 0.01
@@ -60,7 +60,8 @@ train_ratio = 0.8
 dataset = get_rdataset("AirPassengers").data
 raw_data = dataset["value"].to_numpy()
 train_data = raw_data[: int(len(raw_data) * train_ratio)]
-test_data = raw_data[int(len(raw_data) * train_ratio):]
+train_len = int(len(raw_data) * train_ratio)
+test_data = raw_data[train_len:]
 # 归一化 min, max scaling into [-1, 1]
 # Fit on training observations
 data_min = train_data.min()
@@ -91,7 +92,6 @@ def create_sequences(data, seq_length, pred_length):
     return torch.stack(xs), torch.stack(ys)  # shape [N, seq_length, output_size], [N, output_size]
 
 
-train_len = int(len(raw_data) * train_ratio)
 # 分别生成训练与测试序列
 X_train, y_train = create_sequences(
     scaled_data[:train_len],
@@ -217,12 +217,48 @@ for epoch in range(epochs):
 # -------------------------------
 # 预测
 # -------------------------------
-model.eval()  # 切换到评估模式
+model.eval() # # 切换到评估模式，告诉模型处于评估模式，主要是为了关闭 dropout 和 batch normalization
+# 测试集长度
+forecast_horizon = len(test_data)
+# 最初输入：训练集最后 seq_length 个月（归一化后）
+current_input = torch.tensor(
+    scaled_data[train_len - seq_length:train_len],
+    dtype=torch.float32
+).reshape(1, seq_length, 1)
+
+predictions = []
+# 告诉 PyTorch，“接下来的计算不需要记录梯度（Gradients）, 比 torch.no_grad() 更快
+with torch.inference_mode():
+    while len(predictions) < forecast_horizon:
+
+        # 预测未来 pred_length 个月
+        pred = model(current_input)
+
+        # shape: [12]
+        pred = pred.squeeze(0).numpy()
+
+        # 保存预测结果
+        predictions.extend(pred.tolist())
+
+        # 把预测值作为下一轮输入
+        new_input = current_input[0, pred_length:, 0].tolist() + pred.tolist()
+        current_input = torch.tensor(
+            new_input,
+            dtype=torch.float32
+        ).reshape(1, seq_length, 1)
+
+# 只保留前29个月
+predictions = np.array(
+    predictions[:forecast_horizon]
+)
+
+# 逆归一化
+pred_test = inverse_transform(predictions)
+
+# training set predictions
 with torch.no_grad():  # 告诉 PyTorch，“接下来的计算不需要记录梯度（Gradients）”
     pred_train_norm = model(X_train)
-    pred_test_norm = model(X_test)  # shape [N, pred_length, 1]
     pred_train = inverse_transform(pred_train_norm.numpy())
-    pred_test = inverse_transform(pred_test_norm.numpy())
     y_train_real = inverse_transform(y_train.numpy())
     y_test_real = inverse_transform(y_test.numpy())
 
@@ -230,9 +266,9 @@ with torch.no_grad():  # 告诉 PyTorch，“接下来的计算不需要记录�
 # 计算预测误差
 # 这几个函数支持对二维数组计算误差
 # -------------------------------
-rmse_test = root_mean_squared_error(y_test_real, pred_test)
-mae_test = mean_absolute_error(y_test_real, pred_test)
-mape_test = mean_absolute_percentage_error(y_test_real, pred_test) * 100  # 转换为百分比
+rmse_test = root_mean_squared_error(test_data, pred_test)
+mae_test = mean_absolute_error(test_data, pred_test)
+mape_test = mean_absolute_percentage_error(test_data, pred_test) * 100  # 转换为百分比
 
 # MASE: use training data to calculate denominator
 m = season_length  # AirPassengers annual seasonality
@@ -285,13 +321,13 @@ plt.plot(
 
 # Test predictions
 # First step from each test window
-test_pred = pred_test[:, 0]
+test_pred = pred_test
 
-# Add remaining steps from the last test window
-test_pred = np.concatenate([
-    test_pred,
-    pred_test[-1, 1:]
-])
+# # Add remaining steps from the last test window
+# test_pred = np.concatenate([
+#     test_pred,
+#     pred_test[1:]
+# ])
 
 plt.plot(
     range(train_len, train_len + len(test_pred)),

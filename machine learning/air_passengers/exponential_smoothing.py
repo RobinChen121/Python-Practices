@@ -125,6 +125,9 @@ simulated_paths = np.asarray(
 # 95% prediction interval
 lower_bound = np.quantile(simulated_paths, 0.025, axis=1)
 upper_bound = np.quantile(simulated_paths, 0.975, axis=1)
+# Prediction interval coverage
+coverage_95 = np.mean((test_data >= lower_bound) & (test_data <= upper_bound)) * 100
+print(f"95% Interval Coverage: {coverage_95:.2f}%")
 
 # Visualization
 plt.figure(figsize=(12, 5))

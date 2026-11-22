@@ -25,7 +25,7 @@ from sklearn.metrics import (
 # -------------------------------
 np.random.seed(42)
 
-train_ratio = 0.8
+train_ratio = 0.9
 seasonal_period = 52
 
 trend_type = "add"
@@ -145,6 +145,9 @@ print(f"MAPE : {mape:.4f}%")
 print(f"RMSE : {rmse:.4f}")
 print(f"MASE : {mase:.4f}")
 print(f"Seasonal Naive MASE: {mase_naive:.4f}")
+# Prediction interval coverage
+coverage_95 = np.mean((test_data >= lower_bound) & (test_data <= upper_bound)) * 100
+print(f"95% Interval Coverage: {coverage_95:.2f}%")
 
 # -------------------------------
 # 10. Visualization

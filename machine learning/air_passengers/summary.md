@@ -1,5 +1,5 @@
 - 没想到最终的预测效果反而是指数平滑最好，其次是 arima，然后是 lstm，最后是 rnn
-- lstm 的优势估计在于长序列预测上（超过1000个时间步）
+- 对于小规模、趋势和季节性明显的时间序列，传统统计预测方法完全可能显著优于更加复杂的深度学习模型
 
 MAC 和 Windows 有浮点运算差异
 
@@ -9,18 +9,15 @@ MAC 和 Windows 有浮点运算差异
 
 Windows:
 
-测试集 MAE: 21.1955
-
-测试集 MAPE: 4.88%
-
-测试集 RMSE: 25.7138
-
-测试集 MASE: 0.7205
-
-Seasonal Naive MASE: 1.5900
+测试集 MAE: 41.2750
+测试集 MAPE: 8.97%
+测试集 RMSE: 52.9585
+测试集 MASE: 1.4031
+Seasonal Naive MASE: 2.2014
 
 ### predict the next 1 month
 
+MAC:
 测试集 MAE: 23.8772
 测试集 MAPE: 5.55%
 测试集 RMSE: 28.5328
@@ -28,11 +25,41 @@ Seasonal Naive MASE: 1.5900
 Seasonal Naive MASE: 1.4043
 
 Windows:
-测试集 MAE: 22.4515
-测试集 MAPE: 5.31%
-测试集 RMSE: 27.1271
-测试集 MASE: 0.7632
+测试集 MAE: 38.7248
+测试集 MAPE: 8.62%
+测试集 RMSE: 47.1403
+测试集 MASE: 1.3164
 Seasonal Naive MASE: 2.2014
+
+## LSTM with maximum likelihood estimation
+
+Windows：
+测试集 MAE: 35.1940
+测试集 MAPE: 8.12%
+测试集 RMSE: 39.8371
+测试集 MASE: 1.1964
+Seasonal Naive MASE: 2.2014
+95% Interval Coverage: 13.79%
+
+## LSTM with Quantile Regression
+
+Windows:
+
+with baseline seasonal value:
+测试集 MAE: 38.5233
+测试集 MAPE: 8.55%
+测试集 RMSE: 48.4670
+测试集 MASE: 1.3095
+Seasonal Naive MASE: 2.2014
+95% Interval Coverage: 20.69%
+
+without baseline seasonal value:
+测试集 MAE: 45.8029
+测试集 MAPE: 9.77%
+测试集 RMSE: 61.3099
+测试集 MASE: 1.5570
+Seasonal Naive MASE: 2.2014
+95% Interval Coverage: 37.93%
 
 ## Exponential Smoothing
 

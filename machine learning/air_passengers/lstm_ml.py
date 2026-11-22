@@ -22,8 +22,10 @@ from sklearn.preprocessing import StandardScaler
 # --------------------------------
 # 1. Configuration
 # --------------------------------
-torch.manual_seed(42)
-np.random.seed(42)
+seed = 42
+# 这个种子并没有保证下面 DataLoder 的shuffle每次都一样，除非在 DataLoader 中设置 generator
+torch.manual_seed(seed)
+
 
 epochs = 300
 seq_length = 12
@@ -75,14 +77,23 @@ def create_sequences(data, seq_length):
 
 X_train, y_train = create_sequences(train_scaled, seq_length)
 
+generator = torch.Generator()
+generator.manual_seed(seed)  # 设置随机种子，保证每次运行结果一致
 train_loader = DataLoader(
-    TensorDataset(X_train, y_train), batch_size=batch_size, shuffle=True
+    TensorDataset(X_train, y_train),
+    batch_size=batch_size,
+    shuffle=True,
+    generator=generator,
 )
 
 
 # --------------------------------
 # 4. Gaussian LSTM
 # --------------------------------
+annual_growth = np.mean(train_scaled[season_length:] - train_scaled[:-season_length])
+print("Estimated annual growth:", annual_growth)
+
+
 class GaussianLSTM(nn.Module):
     def __init__(self, hidden_size, num_layers):
         super().__init__()
@@ -93,6 +104,10 @@ class GaussianLSTM(nn.Module):
             num_layers=num_layers,
             batch_first=True,
         )
+        # Register annual growth as a non-trainable buffer
+        self.register_buffer(
+            "annual_growth", torch.tensor(annual_growth, dtype=torch.float32)
+        )
 
         self.mean_layer = nn.Linear(hidden_size, 1)
         self.std_layer = nn.Linear(hidden_size, 1)
@@ -102,8 +117,9 @@ class GaussianLSTM(nn.Module):
 
         h = out[:, -1, :]
 
+        # mean_layer 是
         mu = (
-            self.mean_layer(h) + x[:, -season_length:, 0:1]
+            self.mean_layer(h) + x[:, -season_length, 0:1]  # + self.annual_growth
         )  # add last observed value to mean prediction
         # softplus ensures that the standard deviation is positive, its formula is log(1 + exp(x)), which is always positive
         sigma = F.softplus(self.std_layer(h)) + 1e-6
@@ -161,7 +177,7 @@ for epoch in range(epochs):
 # --------------------------------
 model.eval()
 
-pred_length = len(test_data)
+test_length = len(test_data)
 
 # Last 12 months of training data
 initial_window = torch.tensor(
@@ -174,13 +190,13 @@ windows = initial_window.repeat(num_scenarios, 1, 1)
 scenarios_scaled = []
 with torch.inference_mode():
 
-    for t in range(pred_length):
+    for t in range(test_length):
 
         # Conditional Gaussian parameters
         mu, sigma = model(windows)
 
         # Sample next observation
-        sampled_y = torch.normal(mu, sigma)
+        sampled_y = torch.normal(mu, sigma, generator=generator)
         # sampled_y 的 shape 是 [num_scenarios, 1]，需要 squeeze(-1) 去掉最后一维
         scenarios_scaled.append(sampled_y.squeeze(-1).cpu().numpy())
 
@@ -191,7 +207,7 @@ scenarios_scaled = np.stack(scenarios_scaled, axis=1)
 
 # Inverse scaling
 scenarios = scaler.inverse_transform(scenarios_scaled.reshape(-1, 1)).reshape(
-    num_scenarios, pred_length
+    num_scenarios, test_length
 )
 
 # --------------------------------
@@ -239,15 +255,21 @@ mase = mae / naive_train_mae
 # Recursive multi-step naive forecast:
 # all future values equal last training observation
 
-naive_prediction = data[len(train_data) - season_length : len(data) - season_length]
-naive_mae = mean_absolute_error(y_true, naive_prediction)
-naive_mase = naive_mae / naive_train_mae
+naive_pred = np.resize(train_data[-season_length:], len(test_data))
+mae_baseline = mean_absolute_error(test_data, naive_pred)
+naive_mase = mae_baseline / naive_train_mae
 
 print(f"测试集 MAE: {mae:.4f}")
 print(f"测试集 MAPE: {mape:.2f}%")
 print(f"测试集 RMSE: {rmse:.4f}")
 print(f"测试集 MASE: {mase:.4f}")
 print(f"Seasonal Naive MASE: {naive_mase:.4f}")
+interval_width = np.mean(upper_95 - lower_95)
+print(f"Mean Interval Width: {interval_width:.4f}")
+
+# Prediction interval coverage
+coverage_95 = np.mean((y_true >= lower_95) & (y_true <= upper_95)) * 100
+print(f"95% Interval Coverage: {coverage_95:.2f}%")
 
 # --------------------------------
 # 9. Visualisation

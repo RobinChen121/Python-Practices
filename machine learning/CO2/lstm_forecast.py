@@ -38,7 +38,7 @@ batch_size = 64
 hidden_size = 64
 num_layers = 2
 
-train_ratio = 0.8
+train_ratio = 0.9
 seasonal_period = 52
 
 if torch.cuda.is_available():
@@ -121,10 +121,10 @@ X_test, y_test = create_sequences(
     scaled_data[train_len - seq_length :], seq_length, pred_length
 )
 
-print("X_train:", X_train.shape)
-print("y_train:", y_train.shape)
-print("X_test:", X_test.shape)
-print("y_test:", y_test.shape)
+# print("X_train:", X_train.shape)
+# print("y_train:", y_train.shape)
+# print("X_test:", X_test.shape)
+# print("y_test:", y_test.shape)
 
 train_dataset = TensorDataset(X_train, y_train)
 generator = torch.Generator()
@@ -319,38 +319,38 @@ plt.grid(alpha=0.3)
 plt.tight_layout()
 plt.show()
 
-# -------------------------------
-# 12. Training Loss
-# -------------------------------
-plt.figure(figsize=(10, 4))
+# # -------------------------------
+# # 12. Training Loss
+# # -------------------------------
+# plt.figure(figsize=(10, 4))
+#
+# plt.plot(loss_history, label="Training Loss", color="blue")
+#
+# plt.xlabel("Epoch")
+# plt.ylabel("MSE Loss")
+# plt.title("LSTM Training Loss")
+# plt.legend()
+# plt.grid(alpha=0.3)
+# plt.tight_layout()
+# plt.show()
 
-plt.plot(loss_history, label="Training Loss", color="blue")
-
-plt.xlabel("Epoch")
-plt.ylabel("MSE Loss")
-plt.title("LSTM Training Loss")
-plt.legend()
-plt.grid(alpha=0.3)
-plt.tight_layout()
-plt.show()
-
-# -------------------------------
-# 13. Test Period Visualization
-# -------------------------------
-plt.figure(figsize=(12, 5))
-
-plt.plot(
-    range(train_len, len(raw_data)), test_data, label="Actual (Test)", color="blue"
-)
-
-plt.plot(
-    range(train_len, len(raw_data)), test_plot, label="Predicted (Test)", color="red"
-)
-
-plt.xlabel("Week Index")
-plt.ylabel("CO2 Concentration (ppm)")
-plt.title("Weekly CO2: LSTM Testing Forecast")
-plt.legend()
-plt.grid(alpha=0.3)
-plt.tight_layout()
-plt.show()
+# # -------------------------------
+# # 13. Test Period Visualization
+# # -------------------------------
+# plt.figure(figsize=(12, 5))
+#
+# plt.plot(
+#     range(train_len, len(raw_data)), test_data, label="Actual (Test)", color="blue"
+# )
+#
+# plt.plot(
+#     range(train_len, len(raw_data)), test_plot, label="Predicted (Test)", color="red"
+# )
+#
+# plt.xlabel("Week Index")
+# plt.ylabel("CO2 Concentration (ppm)")
+# plt.title("Weekly CO2: LSTM Testing Forecast")
+# plt.legend()
+# plt.grid(alpha=0.3)
+# plt.tight_layout()
+# plt.show()
