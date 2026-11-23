@@ -15,14 +15,22 @@ Windows:
 测试集 MASE: 1.4031
 Seasonal Naive MASE: 2.2014
 
+MAC:
+
+测试集 MAE: 44.5509
+测试集 MAPE: 9.66%
+测试集 RMSE: 56.7856
+测试集 MASE: 1.5144
+Seasonal Naive MASE: 2.2014
+
 ### predict the next 1 month
 
 MAC:
-测试集 MAE: 23.8772
-测试集 MAPE: 5.55%
-测试集 RMSE: 28.5328
-测试集 MASE: 0.8117
-Seasonal Naive MASE: 1.4043
+测试集 MAE: 34.3774
+测试集 MAPE: 7.64%
+测试集 RMSE: 42.0127
+测试集 MASE: 1.1686
+Seasonal Naive MASE: 2.2014
 
 Windows:
 测试集 MAE: 38.7248
@@ -61,15 +69,33 @@ without baseline seasonal value:
 Seasonal Naive MASE: 2.2014
 95% Interval Coverage: 37.93%
 
+MAC:
+with baseline seasonal value:
+测试集 MAE: 39.2574
+测试集 MAPE: 8.76%
+测试集 RMSE: 48.1208
+测试集 MASE: 1.3345
+Seasonal Naive MASE: 2.2014
+95% Interval Coverage: 6.90%
+
+without baseline seasonal value:
+测试集 MAE: 50.0775
+测试集 MAPE: 10.70%
+测试集 RMSE: 60.9582
+测试集 MASE: 1.7023
+Seasonal Naive MASE: 2.2014
+95% Interval Coverage: 20.69%
+
 ## Exponential Smoothing
 
 MAC:
 
-MAE  : 17.4665
-MAPE : 4.2574%
-RMSE : 21.3402
-MASE : 0.5937
+MAE  : 17.4627
+MAPE : 4.2565%
+RMSE : 21.3371
+MASE : 0.5936
 Seasonal Naive MASE: 2.2014
+95% Interval Coverage: 89.66%
 
 Windows:
 MAE  : 17.4665
@@ -84,9 +110,10 @@ MAC:
 
 MAE  : 18.6288
 MAPE : 4.1505%
-MASE : 0.6333
 RMSE : 23.4691
-Seasonal Naive MASE: 1.4043
+MASE : 0.6333
+Seasonal Naive MASE: 2.2014
+95% Interval Coverage: 89.66%
 
 Windows:
 

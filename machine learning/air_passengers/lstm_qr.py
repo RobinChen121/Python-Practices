@@ -94,7 +94,7 @@ def create_sequences(data, seq_length):
     X, y = [], []
 
     for i in range(len(data) - seq_length):
-        X.append(data[i : i + seq_length])
+        X.append(data[i: i + seq_length])
         y.append(data[i + seq_length])
 
     X = torch.tensor(np.array(X), dtype=torch.float32).unsqueeze(-1)
@@ -142,7 +142,7 @@ class QuantileLSTM(nn.Module):
         seasonal_value = x[:, -season_length, 0:1]
 
         # Lowest quantile
-        q_base = self.base_layer(h)  # + seasonal_value
+        q_base = self.base_layer(h) + seasonal_value
         # Positive increments avoid quantile crossing
         increments = F.softplus(self.increment_layer(h))
 
@@ -205,7 +205,7 @@ for epoch in range(epochs):
     loss_history.append(epoch_loss)
 
     if (epoch + 1) % 50 == 0:
-        print(f"Epoch {epoch+1:3d} | " f"Pinball Loss: {epoch_loss:.4f}")
+        print(f"Epoch {epoch + 1:3d} | " f"Pinball Loss: {epoch_loss:.4f}")
 
 
 # --------------------------------
@@ -301,7 +301,6 @@ forecast_generator.manual_seed(seed + 1)
 scenarios_scaled = []
 with torch.inference_mode():
     for t in range(test_length):
-
         # Conditional quantile predictions
         q_pred = model(windows)
 

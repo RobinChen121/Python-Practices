@@ -84,7 +84,7 @@ def create_sequences(data, seq_length):
     X, y = [], []
 
     for i in range(len(data) - seq_length):
-        X.append(data[i : i + seq_length])
+        X.append(data[i: i + seq_length])
         y.append(data[i + seq_length])
 
     X = torch.tensor(np.array(X), dtype=torch.float32).unsqueeze(-1)
@@ -192,7 +192,7 @@ for epoch in range(epochs):
     loss_history.append(epoch_loss)
 
     if (epoch + 1) % 50 == 0:
-        print(f"Epoch {epoch+1:3d} | " f"Negative Log-Likelihood: {epoch_loss:.4f}")
+        print(f"Epoch {epoch + 1:3d} | " f"Negative Log-Likelihood: {epoch_loss:.4f}")
 
 # --------------------------------
 # 7. Monte Carlo forecasting
@@ -218,9 +218,7 @@ forecast_generator.manual_seed(seed + 1)
 scenarios_scaled = []
 
 with torch.inference_mode():
-
     for t in range(test_length):
-
         # Predict conditional Gaussian parameters
         mu, sigma = model(windows)
 

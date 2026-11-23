@@ -47,7 +47,7 @@ torch.manual_seed(seed)
 
 epoch_num = 300
 seq_length = 12  # 用过去几个月的数据预测未来
-pred_length = 1  # 预测未来几个月，小于等于 seq_length
+pred_length = 12  # 预测未来几个月，小于等于 seq_length
 season_length = 12
 
 learning_rate = 0.01
@@ -115,7 +115,7 @@ train_loader = DataLoader(
     train_dataset,
     batch_size=batch_size,
     shuffle=True,  # shuffle 表示打乱
-    generator = generator,
+    generator=generator,
     drop_last=False,  # 如果最后一个 batch 的样本数量不足 batch_size，就直接丢掉
 )
 test_loader = DataLoader(test_dataset, batch_size=batch_size, shuffle=False)
@@ -217,7 +217,7 @@ for epoch in range(epochs):
 # -------------------------------
 # 预测
 # -------------------------------
-model.eval() # # 切换到评估模式，告诉模型处于评估模式，主要是为了关闭 dropout 和 batch normalization
+model.eval()  # # 切换到评估模式，告诉模型处于评估模式，主要是为了关闭 dropout 和 batch normalization
 # 测试集长度
 forecast_horizon = len(test_data)
 # 最初输入：训练集最后 seq_length 个月（归一化后）
@@ -230,7 +230,6 @@ predictions = []
 # 告诉 PyTorch，“接下来的计算不需要记录梯度（Gradients）, 比 torch.no_grad() 更快
 with torch.inference_mode():
     while len(predictions) < forecast_horizon:
-
         # 预测未来 pred_length 个月
         pred = model(current_input)
 
