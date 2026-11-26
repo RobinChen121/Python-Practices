@@ -132,6 +132,17 @@ RMSE : 41.7212
 MASE : 1.0430
 Seasonal Naive MASE: 2.2014
 
+## Decision tree with Quantile Regression
+
+MAC:
+with baseline seasonal value:
+MAE  : 25.2631
+MAPE : 5.4540%
+RMSE : 31.4580
+MASE : 0.8588
+Seasonal Naive MASE: 2.2014
+95% Interval Coverage: 75.86%
+
 ## Random Forest
 
 windows:
@@ -139,4 +150,13 @@ MAE  : 28.4046
 MAPE : 6.2633%
 RMSE : 37.2546
 MASE : 0.9656
+Seasonal Naive MASE: 2.2014
+
+## XGBoost
+
+windows:
+MAE  : 34.2861
+MAPE : 7.5765%
+RMSE : 47.1478
+MASE : 1.1655
 Seasonal Naive MASE: 2.2014

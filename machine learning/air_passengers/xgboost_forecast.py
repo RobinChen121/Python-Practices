@@ -73,8 +73,7 @@ def create_sequences(data, seq_length, season_length):
     X, y = [], []
 
     for i in range(len(data) - seq_length):
-
-        window = data[i : i + seq_length]
+        window = data[i: i + seq_length]
 
         actual = data[i + seq_length]
 
@@ -106,7 +105,7 @@ print(f"y_train shape: {y_train.shape}")
 # 4. XGBoost Regression Model
 # --------------------------------
 model = XGBRegressor(
-    objective="reg:squarederror",
+    objective="reg:squarederror",  # 最多的梯度提升轮数
     n_estimators=n_estimators,
     max_depth=max_depth,
     learning_rate=learning_rate,
@@ -145,7 +144,6 @@ window = train_data[-seq_length:].copy()
 predictions = []
 
 for t in range(test_length):
-
     # XGBoost expects 2D inputs:
     # [n_samples, n_features]
     X_input = window.reshape(1, -1)
@@ -272,7 +270,7 @@ plt.show()
 # --------------------------------
 # 11. Feature Importance
 # --------------------------------
-feature_names = [f"Lag_{seq_length-i}" for i in range(seq_length)]
+feature_names = [f"Lag_{seq_length - i}" for i in range(seq_length)]
 
 importance = pd.Series(
     model.feature_importances_,
@@ -293,13 +291,13 @@ plt.show()
 # --------------------------------
 # 12. Forecast Results
 # --------------------------------
-results = pd.DataFrame(
-    {
-        "Actual": test_data,
-        "XGBoost_Forecast": prediction_mean,
-        "Seasonal_Naive": naive_pred,
-    },
-    index=test_dates,
-)
+# results = pd.DataFrame(
+#     {
+#         "Actual": test_data,
+#         "XGBoost_Forecast": prediction_mean,
+#         "Seasonal_Naive": naive_pred,
+#     },
+#     index=test_dates,
+# )
 
-print(results.round(2))
+# print(results.round(2))
