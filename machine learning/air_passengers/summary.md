@@ -122,3 +122,21 @@ MAPE : 4.1505%
 RMSE : 23.4692
 MASE : 0.6333
 Seasonal Naive MASE: 2.2014
+
+## Decision Tree
+
+windows:
+MAE  : 30.6828
+MAPE : 6.7835%
+RMSE : 41.7212
+MASE : 1.0430
+Seasonal Naive MASE: 2.2014
+
+## Random Forest
+
+windows:
+MAE  : 28.4046
+MAPE : 6.2633%
+RMSE : 37.2546
+MASE : 0.9656
+Seasonal Naive MASE: 2.2014
