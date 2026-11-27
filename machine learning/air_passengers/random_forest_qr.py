@@ -3,7 +3,7 @@
 @Author: Zhen Chen
 @Email: chen.zhen5526@gmail.com
 @Time: 27/11/2026, 10:28
-@Desc:
+@Desc: 随机森林的分位数回归实质是对所有决策树的叶节点提取加权分位数
 Quantile Random Forest for AirPassengers forecasting.
 
     Features:
@@ -48,7 +48,9 @@ max_features = 0.7
 num_scenarios = 1000
 forecast_horizon = 12
 
-quantile_levels = np.array([0.025, 0.5, 0.975])
+quantile_levels = np.array([0.01, 0.025, 0.05, 0.10, 0.25,
+                            0.50,
+                            0.75, 0.90, 0.95, 0.975, 0.99, ])
 
 # --------------------------------
 # 2. Load AirPassengers
@@ -79,12 +81,10 @@ print(f"Testing observations: {test_length}")
 # 3. Create training sequences
 # --------------------------------
 def create_sequences(data, seq_length, season_length):
-
     X, y = [], []
 
     for i in range(len(data) - seq_length):
-
-        window = data[i : i + seq_length]
+        window = data[i: i + seq_length]
 
         actual = data[i + seq_length]
 
@@ -112,6 +112,7 @@ X_train, y_train = create_sequences(
 
 # --------------------------------
 # 4. Weighted quantile function
+#  普通分位数认为每个数据样本的重要程度相同，而加权分位数允许不同样本具有不同的权重
 # --------------------------------
 def weighted_quantile(values, weights, quantiles):
     """
@@ -131,7 +132,7 @@ def weighted_quantile(values, weights, quantiles):
     weights = np.asarray(weights)
     quantiles = np.asarray(quantiles)
 
-    order = np.argsort(values)
+    order = np.argsort(values)  # np.argsort() 返回的是从小到大排序后的原始索引，而不是排序后的数值
 
     sorted_values = values[order]
     sorted_weights = weights[order]
@@ -139,12 +140,15 @@ def weighted_quantile(values, weights, quantiles):
     cumulative_weights = np.cumsum(sorted_weights)
     cumulative_weights /= cumulative_weights[-1]
 
+    # np.searchsorted() 在一个已经排序的数组中查找指定数值的插入位置。
+    # side="left" 表示寻找第一个大于或等于目标值的位置
     indices = np.searchsorted(
         cumulative_weights,
         quantiles,
         side="left",
     )
 
+    # np.clip() 将索引限制在合法范围内
     indices = np.clip(
         indices,
         0,
@@ -160,12 +164,12 @@ def weighted_quantile(values, weights, quantiles):
 class QuantileRandomForest:
 
     def __init__(
-        self,
-        n_estimators=300,
-        max_depth=5,
-        min_samples_leaf=8,
-        max_features=0.7,
-        random_state=42,
+            self,
+            n_estimators=300,
+            max_depth=5,
+            min_samples_leaf=8,
+            max_features=0.7,
+            random_state=42,
     ):
 
         self.forest = RandomForestRegressor(
@@ -193,7 +197,6 @@ class QuantileRandomForest:
         self.tree_leaf_indices = []
 
         for tree in self.forest.estimators_:
-
             leaf_ids = tree.apply(X)
 
             leaf_dict = {
@@ -227,15 +230,14 @@ class QuantileRandomForest:
         )
 
         for tree, leaf_dict in zip(
-            self.forest.estimators_,
-            self.tree_leaf_indices,
+                self.forest.estimators_,
+                self.tree_leaf_indices,
         ):
 
             # Leaf reached by each new observation
             leaf_ids = tree.apply(X)
 
             for i, leaf_id in enumerate(leaf_ids):
-
                 indices = leaf_dict[leaf_id]
 
                 # Each tree contributes total weight 1/B.
@@ -317,7 +319,6 @@ class QuantileRandomForest:
 
             # Process samples belonging to each leaf
             for leaf_id in np.unique(leaf_ids):
-
                 mask = leaf_ids == leaf_id
 
                 indices = leaf_dict[leaf_id]
@@ -339,7 +340,6 @@ class QuantileRandomForest:
 # 6. Train Quantile Random Forest
 # --------------------------------
 def create_model():
-
     return QuantileRandomForest(
         n_estimators=n_estimators,
         max_depth=max_depth,
@@ -361,9 +361,8 @@ print(f"Number of trees: " f"{len(model.forest.estimators_)}")
 one_step_quantiles = []
 
 for t in range(train_size, len(data)):
-
     # Actual historical window
-    window = data[t - seq_length : t]
+    window = data[t - seq_length: t]
 
     q_residuals = model.predict_quantiles(
         window.reshape(1, -1),
@@ -383,7 +382,7 @@ one_step_median = one_step_quantiles[:, 1]
 one_step_upper = one_step_quantiles[:, 2]
 
 one_step_coverage = (
-    np.mean((test_data >= one_step_lower) & (test_data <= one_step_upper)) * 100
+        np.mean((test_data >= one_step_lower) & (test_data <= one_step_upper)) * 100
 )
 
 one_step_mae = mean_absolute_error(
@@ -400,14 +399,13 @@ print(f"95% Coverage: {one_step_coverage:.2f}%")
 # 8. Recursive Monte Carlo forecasting
 # --------------------------------
 def monte_carlo_forecast(
-    model,
-    initial_window,
-    forecast_horizon,
-    season_length,
-    num_scenarios,
-    seed,
+        model,
+        initial_window,
+        forecast_horizon,
+        season_length,
+        num_scenarios,
+        seed,
 ):
-
     rng = np.random.default_rng(seed)
 
     initial_window = np.asarray(
@@ -427,7 +425,6 @@ def monte_carlo_forecast(
     )
 
     for t in range(forecast_horizon):
-
         # Draw from conditional QRF distribution
         sampled_residuals = model.sample(windows, rng)
 
@@ -560,7 +557,6 @@ plt.plot(
 
 # Show 20 Monte Carlo paths
 for i in range(min(20, num_scenarios)):
-
     plt.plot(
         test_dates,
         scenarios[i],
@@ -698,8 +694,8 @@ future_results = pd.DataFrame(
     index=future_dates,
 )
 
-print("\nFuture Forecast Results:")
-print(future_results.round(2))
+# print("\nFuture Forecast Results:")
+# print(future_results.round(2))
 
 # --------------------------------
 # 15. Future visualization

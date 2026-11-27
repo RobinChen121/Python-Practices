@@ -77,6 +77,7 @@ with baseline seasonal value:
 测试集 MASE: 1.3345
 Seasonal Naive MASE: 2.2014
 95% Interval Coverage: 6.90%
+Average 95% Interval Width: 19.0574
 
 without baseline seasonal value:
 测试集 MAE: 50.0775
@@ -170,6 +171,15 @@ MASE : 0.7182
 Seasonal Naive MASE: 2.2014
 95% Interval Coverage: 86.21%
 
+MAC:
+MAE  : 21.1263
+MAPE : 4.6257%
+RMSE : 27.5736
+MASE : 0.7182
+Seasonal Naive MASE: 2.2014
+95% Interval Coverage: 86.21%
+Mean Interval Width: 76.1784
+
 ## XGBoost
 
 windows:
@@ -178,3 +188,13 @@ MAPE : 7.5765%
 RMSE : 47.1478
 MASE : 1.1655
 Seasonal Naive MASE: 2.2014
+
+## XGBoost with Quantile Regression
+
+MAC:
+MAE  : 25.2199
+MAPE : 5.5651%
+RMSE : 32.4239
+MASE : 0.8573
+Seasonal Naive MASE: 2.2014
+95% Interval Coverage: 82.76%

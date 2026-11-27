@@ -3,7 +3,8 @@ Python version: 3.13
 Author: Zhen Chen, chen.zhen5526@gmail.com
 Date: 2026/11/26 15:06
 Description:
-    Description:
+    Description: 决策树的分位数回归实质是对决策树的叶节点提取分位数，
+    决策树也可以进行极大似然估计，根据叶节点的值预测残差的分布
     CART leaf-based quantile forecasting for AirPassengers.
 
     1. Seasonal residual forecasting
@@ -51,7 +52,9 @@ num_scenarios = 1000
 forecast_horizon = 12
 
 quantile_levels = np.array(
-    [0.025, 0.50, 0.975],
+    [0.01, 0.025, 0.05, 0.10, 0.25,
+     0.50,
+     0.75, 0.90, 0.95, 0.975, 0.99, ],
     dtype=np.float64,
 )
 
@@ -87,7 +90,7 @@ def create_sequences(data, seq_length, season_length):
     X, y = [], []
 
     for i in range(len(data) - seq_length):
-        window = data[i : i + seq_length]
+        window = data[i: i + seq_length]
         actual = data[i + seq_length]
 
         # Seasonal reference
@@ -117,10 +120,10 @@ X_train, y_train = create_sequences(
 # --------------------------------
 class CARTQuantileRegressor:
     def __init__(
-        self,
-        max_depth=3,
-        min_samples_leaf=10,
-        random_state=42,
+            self,
+            max_depth=3,
+            min_samples_leaf=10,
+            random_state=42,
     ):
         self.tree = DecisionTreeRegressor(
             criterion="squared_error",
@@ -224,7 +227,7 @@ one_step_quantiles = []
 
 for t in range(train_size, len(data)):
     # Uses actual observations before month t
-    window = data[t - seq_length : t]
+    window = data[t - seq_length: t]
 
     q_residuals = model.predict_quantiles(
         window.reshape(1, -1),
@@ -244,7 +247,7 @@ one_step_median = one_step_quantiles[:, 1]
 one_step_upper = one_step_quantiles[:, 2]
 
 one_step_coverage = (
-    np.mean((test_data >= one_step_lower) & (test_data <= one_step_upper)) * 100
+        np.mean((test_data >= one_step_lower) & (test_data <= one_step_upper)) * 100
 )
 
 one_step_mae = mean_absolute_error(test_data, one_step_median)
@@ -258,12 +261,12 @@ print(f"95% Coverage: {one_step_coverage:.2f}%")
 # 7. Recursive Monte Carlo forecasting
 # --------------------------------
 def monte_carlo_forecast(
-    model,
-    initial_window,
-    forecast_horizon,
-    season_length,
-    num_scenarios,
-    seed,
+        model,
+        initial_window,
+        forecast_horizon,
+        season_length,
+        num_scenarios,
+        seed,
 ):
     rng = np.random.default_rng(seed)
 
@@ -529,8 +532,8 @@ future_results = pd.DataFrame(
     index=future_dates,
 )
 
-print("\nFuture Forecast Results:")
-print(future_results.round(2))
+# print("\nFuture Forecast Results:")
+# print(future_results.round(2))
 
 # --------------------------------
 # 13. Future visualization

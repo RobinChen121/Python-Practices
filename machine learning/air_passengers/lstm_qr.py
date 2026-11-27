@@ -380,6 +380,8 @@ print(f"测试集 RMSE: {rmse:.4f}")
 print(f"测试集 MASE: {mase:.4f}")
 print(f"Seasonal Naive MASE: {naive_mase:.4f}")
 print(f"95% Interval Coverage: {coverage_95:.2f}%")
+interval_width = np.mean(upper_95 - lower_95)
+print(f"Average 95% Interval Width: {interval_width:.4f}")
 
 # --------------------------------
 # 11. Visualisation
