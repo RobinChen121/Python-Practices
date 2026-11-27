@@ -2,7 +2,7 @@
 Python version: 3.13
 Author: Zhen Chen, chen.zhen5526@gmail.com
 Date: 2026/11/26 15:06
-Description: 
+Description:
     Description:
     CART leaf-based quantile forecasting for AirPassengers.
 
@@ -10,6 +10,7 @@ Description:
     2. Empirical leaf quantiles
     3. Rolling one-step quantile forecasting
     4. Recursive Monte Carlo forecasting
+    用实际数据混动预测反而没有后面的蒙特卡洛预测好，可能是因为实际数据中有异常值，导致滚动预测的残差分布不稳定。
     5. 95% prediction intervals
     6. MAE, MAPE, RMSE, MASE, Coverage
     7. Forecast future months
@@ -86,7 +87,7 @@ def create_sequences(data, seq_length, season_length):
     X, y = [], []
 
     for i in range(len(data) - seq_length):
-        window = data[i:i + seq_length]
+        window = data[i : i + seq_length]
         actual = data[i + seq_length]
 
         # Seasonal reference
@@ -116,10 +117,10 @@ X_train, y_train = create_sequences(
 # --------------------------------
 class CARTQuantileRegressor:
     def __init__(
-            self,
-            max_depth=3,
-            min_samples_leaf=10,
-            random_state=42,
+        self,
+        max_depth=3,
+        min_samples_leaf=10,
+        random_state=42,
     ):
         self.tree = DecisionTreeRegressor(
             criterion="squared_error",
@@ -136,8 +137,7 @@ class CARTQuantileRegressor:
 
         # Store actual training residuals in each leaf
         self.leaf_samples = {
-            leaf_id: y[leaf_ids == leaf_id].copy()
-            for leaf_id in np.unique(leaf_ids)
+            leaf_id: y[leaf_ids == leaf_id].copy() for leaf_id in np.unique(leaf_ids)
         }
 
         return self
@@ -155,13 +155,15 @@ class CARTQuantileRegressor:
 
         leaf_ids = self.tree.apply(X)  # 确定每个输入样本属于哪个叶子节点
 
-        predictions = np.array([
-            np.quantile(
-                self.leaf_samples[leaf_id],  # 一个叶节点有多个样本的训练残差
-                quantiles,
-            )
-            for leaf_id in leaf_ids
-        ])
+        predictions = np.array(
+            [
+                np.quantile(
+                    self.leaf_samples[leaf_id],  # 一个叶节点有多个样本的训练残差
+                    quantiles,
+                )
+                for leaf_id in leaf_ids
+            ]
+        )
 
         return predictions
 
@@ -204,28 +206,25 @@ model = CARTQuantileRegressor(
 model.fit(X_train, y_train)
 
 # Training fitted values
-train_pred = (
-        model.tree.predict(X_train)
-        + X_train[:, -season_length]
-)
+train_pred = model.tree.predict(X_train) + X_train[:, -season_length]
 
 train_actual = train_data[seq_length:]
 
-train_mae = mean_absolute_error(
-    train_actual, train_pred
-)
+train_mae = mean_absolute_error(train_actual, train_pred)
 
 print(f"Training MAE: {train_mae:.4f}")
 print(f"Number of leaves: {model.tree.get_n_leaves()}")
 
 # --------------------------------
 # 6. Rolling one-step quantile forecasting
+# 用实际数据滚动预测，
+#
 # --------------------------------
 one_step_quantiles = []
 
 for t in range(train_size, len(data)):
     # Uses actual observations before month t
-    window = data[t - seq_length:t]
+    window = data[t - seq_length : t]
 
     q_residuals = model.predict_quantiles(
         window.reshape(1, -1),
@@ -238,22 +237,17 @@ for t in range(train_size, len(data)):
 
     one_step_quantiles.append(q_demand)
 
-one_step_quantiles = np.asarray(
-    one_step_quantiles
-)
+one_step_quantiles = np.asarray(one_step_quantiles)
 
 one_step_lower = one_step_quantiles[:, 0]
 one_step_median = one_step_quantiles[:, 1]
 one_step_upper = one_step_quantiles[:, 2]
 
-one_step_coverage = np.mean(
-    (test_data >= one_step_lower)
-    & (test_data <= one_step_upper)
-) * 100
-
-one_step_mae = mean_absolute_error(
-    test_data, one_step_median
+one_step_coverage = (
+    np.mean((test_data >= one_step_lower) & (test_data <= one_step_upper)) * 100
 )
+
+one_step_mae = mean_absolute_error(test_data, one_step_median)
 
 print("\nRolling One-Step Forecast:")
 print(f"Median MAE: {one_step_mae:.4f}")
@@ -264,18 +258,16 @@ print(f"95% Coverage: {one_step_coverage:.2f}%")
 # 7. Recursive Monte Carlo forecasting
 # --------------------------------
 def monte_carlo_forecast(
-        model,
-        initial_window,
-        forecast_horizon,
-        season_length,
-        num_scenarios,
-        seed,
+    model,
+    initial_window,
+    forecast_horizon,
+    season_length,
+    num_scenarios,
+    seed,
 ):
     rng = np.random.default_rng(seed)
 
-    initial_window = np.asarray(
-        initial_window, dtype=np.float64
-    )
+    initial_window = np.asarray(initial_window, dtype=np.float64)
 
     # One window per simulated path
     windows = np.tile(
@@ -290,17 +282,13 @@ def monte_carlo_forecast(
 
     for t in range(forecast_horizon):
         # Draw conditional residuals from CART leaves
-        sampled_residuals = model.sample(
-            windows, rng
-        )
+        sampled_residuals = model.sample(windows, rng)
 
         # Same month in previous year
         seasonal_values = windows[:, -season_length]
 
         # Generate simulated next observations
-        sampled_y = (
-                seasonal_values + sampled_residuals
-        )
+        sampled_y = seasonal_values + sampled_residuals
 
         scenarios[:, t] = sampled_y
 
@@ -332,13 +320,9 @@ scenarios = monte_carlo_forecast(
 prediction_mean = scenarios.mean(axis=0)
 prediction_median = np.median(scenarios, axis=0)
 
-lower_95 = np.quantile(
-    scenarios, 0.025, axis=0
-)
+lower_95 = np.quantile(scenarios, 0.025, axis=0)
 
-upper_95 = np.quantile(
-    scenarios, 0.975, axis=0
-)
+upper_95 = np.quantile(scenarios, 0.975, axis=0)
 
 # --------------------------------
 # 9. Evaluation
@@ -348,19 +332,13 @@ y_pred = prediction_mean
 
 mae = mean_absolute_error(y_true, y_pred)
 
-mape = (
-        mean_absolute_percentage_error(y_true, y_pred)
-        * 100
-)
+mape = mean_absolute_percentage_error(y_true, y_pred) * 100
 
 rmse = root_mean_squared_error(y_true, y_pred)
 
 # Training seasonal naive scale
 naive_train_mae = np.mean(
-    np.abs(
-        train_data[season_length:]
-        - train_data[:-season_length]
-    )
+    np.abs(train_data[season_length:] - train_data[:-season_length])
 )
 
 mase = mae / naive_train_mae
@@ -371,35 +349,22 @@ naive_pred = np.resize(
     test_length,
 )
 
-naive_mae = mean_absolute_error(
-    test_data, naive_pred
-)
+naive_mae = mean_absolute_error(test_data, naive_pred)
 
 naive_mase = naive_mae / naive_train_mae
 
 # 95% interval coverage
-inside = (
-        (y_true >= lower_95)
-        & (y_true <= upper_95)
-)
+inside = (y_true >= lower_95) & (y_true <= upper_95)
 
 coverage_95 = inside.mean() * 100
 
-interval_width = np.mean(
-    upper_95 - lower_95
-)
+interval_width = np.mean(upper_95 - lower_95)
 
-forecast_bias = np.mean(
-    y_pred - y_true
-)
+forecast_bias = np.mean(y_pred - y_true)
 
-below_lower = np.sum(
-    y_true < lower_95
-)
+below_lower = np.sum(y_true < lower_95)
 
-above_upper = np.sum(
-    y_true > upper_95
-)
+above_upper = np.sum(y_true > upper_95)
 
 print("\nRecursive Monte Carlo Testing Metrics:")
 print(f"MAE  : {mae:.4f}")
@@ -474,9 +439,7 @@ plt.axvline(
     linestyle="--",
 )
 
-plt.title(
-    "AirPassengers: CART Quantile Monte Carlo Forecast"
-)
+plt.title("AirPassengers: CART Quantile Monte Carlo Forecast")
 plt.xlabel("Date")
 plt.ylabel("Monthly Passengers (Thousands)")
 plt.legend()
@@ -548,12 +511,8 @@ future_scenarios = monte_carlo_forecast(
 )
 
 future_mean = future_scenarios.mean(axis=0)
-future_lower = np.quantile(
-    future_scenarios, 0.025, axis=0
-)
-future_upper = np.quantile(
-    future_scenarios, 0.975, axis=0
-)
+future_lower = np.quantile(future_scenarios, 0.025, axis=0)
+future_upper = np.quantile(future_scenarios, 0.975, axis=0)
 
 future_dates = pd.date_range(
     start=dates[-1] + pd.offsets.MonthBegin(1),
@@ -608,9 +567,7 @@ plt.axvline(
     linestyle="--",
 )
 
-plt.title(
-    f"CART Quantile Forecast: Next {forecast_horizon} Months"
-)
+plt.title(f"CART Quantile Forecast: Next {forecast_horizon} Months")
 plt.xlabel("Date")
 plt.ylabel("Monthly Passengers (Thousands)")
 plt.legend()
