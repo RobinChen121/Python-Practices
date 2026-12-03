@@ -1,121 +1,203 @@
-"""
-@Python version: 3.13
-@Author: Zhen Chen
-@Email: chen.zhen5526@gmail.com
-@Time: 02/03/2026, 10:21
-@Desc:
+"""Train DeepAR and generate autoregressive probabilistic forecasts."""
 
-"""
+import argparse  # 用于命令行选项、参数和子命令的解析器
+import copy
+from pathlib import Path
 
-from data_cleaning import get_raw_data, create_sequence
-import torch.nn as nn
-from torch.utils.data import TensorDataset, DataLoader, WeightedRandomSampler
-from deep_ar_class import DeepARLSTM
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
 import torch
+from torch.utils.data import DataLoader, TensorDataset, WeightedRandomSampler
 
-sample_num = 200
-
-# car parts parameter values
-batch_size = 64
-learning_rate = 0.001
-layer_num = 3
-node_num = 40  # hidden size
-encoder_length = 8
-decoder_length = 8
-train_length = 43
-embedding_dim = 1
-num_scenarios = 100  # the number of predicted scenarios
-
-# create data sequence
-raw_data = get_raw_data()
-# y_train, y_test 是真实需求数据，不需要 scaling，scaling 只对输入数据进行
-# embedding 的数据在 forward 函数中进行 embedding，此时的emb 是 item_id
-x_train, x_test, y_train, y_test, v_train, v_test, emb_train, emb_test = (
-    create_sequence(raw_data, train_length, encoder_length, decoder_length)
-)
-
-# DataLoader，可以加权抽样
-# 使用 batch size, 若不使用，相当于 full batch
-train_dataset = TensorDataset(x_train, y_train, v_train, emb_train)
-test_dataset = TensorDataset(x_test, y_test, v_test, emb_test)
-sampler_train = WeightedRandomSampler(
-    weights=v_train[:, 0, 0].float(),  # 每个样本的权重，必须是浮点数
-    num_samples=len(train_dataset),  # 抽样的样本数量
-    replacement=True,  # 是否有放回抽样
-)
-train_loader = DataLoader(
-    train_dataset,
-    batch_size=batch_size,
-    shuffle=False,  # 训练集通常 shuffle，但时间序列数据除外
-    drop_last=False,
-    sampler=sampler_train,  # 使用加权抽样器
-)
-# test_loader 不需要加权抽样，因为测试集不参与训练
-test_loader = DataLoader(test_dataset, batch_size=batch_size, shuffle=False)
+from data_cleaning import create_sequence, get_raw_data
+from deep_ar_class import DeepARLSTM
 
 
-# LSTM model
-input_size = x_train.shape[-1] + embedding_dim  # feature size + embedding size
-output_size = 1  # 每个时间步预测一个参数和另一个参数
-item_num = raw_data.shape[1]  # 产品数量
-model = DeepARLSTM(
-    input_size=input_size,
-    output_size=output_size,
-    hidden_size=node_num,
-    layer_num=layer_num,
-    item_num=item_num,
-    embedding_dim=embedding_dim,
-)
-# set forget bias 初始值 = 1
-# 保持记忆
-# named_parameters() 返回模型参数名称与参数值的迭代器，可以查看 embedding.weight 的梯度 param.grad
-# state_dict() 返回用于保存和加载的模型状态，包含 embedding.weight 和需要保存的缓冲区，不包括 grad
-# 遗忘门的偏置 \(b_f\) 初始化为 1，让 LSTM 在训练初期倾向于多保留一些历史信息
-for name, param in model.named_parameters():
-    if "bias" in name:
-        n = param.size(0)
-        # PyTorch 的 LSTM 偏置向量将四个门的偏置拼接在一起
-        # 分别是：输入门，遗忘门，候选门，输出门
-        param.data[n // 4 : n // 2].fill_(1.0)
-optimizer = torch.optim.Adam(model.parameters(), lr=learning_rate)
+def train_model(model, loader, max_epochs=1000, patience=10, learning_rate=0.001):
+    optimizer = torch.optim.Adam(model.parameters(), lr=learning_rate)
+    best_loss = float("inf")
+    best_state = None
+    counter = 0
+    model.train()
+    for epoch in range(max_epochs):
+        total_loss, total_values = 0.0, 0
+        for x, y, v, emb in loader:
+            optimizer.zero_grad()
+            dist, _ = model(x, v, emb)
+            # 极大似然：对所有样本和时间步的负对数似然取平均。
+            loss = -dist.log_prob(y).mean()
+            if not torch.isfinite(loss):
+                raise RuntimeError(f"Non-finite training loss at epoch {epoch + 1}")
+            loss.backward()
+            optimizer.step()
+            total_loss += loss.item() * y.numel()
+            total_values += y.numel()
+        epoch_loss = total_loss / total_values
+        # early stopping：连续 patience 个 epoch 没有刷新最低训练损失则停止。
+        if epoch_loss < best_loss:
+            best_loss = epoch_loss
+            best_state = copy.deepcopy(model.state_dict())
+            counter = 0
+        else:
+            counter += 1
+        if (epoch + 1) % 100 == 0 or counter >= patience or epoch + 1 == max_epochs:
+            print(f"Epoch {epoch + 1}/{max_epochs}, train loss: {epoch_loss:.6f}")
+        if counter >= patience:
+            break
+    if best_state is None:
+        raise ValueError(
+            "max_epochs must be positive and the training loader must not be empty"
+        )
+    model.load_state_dict(best_state)
+    return best_loss
 
-# 训练
-# deep ar 里面的 epoch number 没有说，early stopping criteria 也没有说
-max_epochs = 1000
-model.train()  # 告诉模型处于训练模式
-# early stopping criteria
-patience = 10  # 连续 10 个 epoch 的训练损失都没有刷新历史最低值，就停止训练
-best_loss = float("inf")
-counter = 0
-for epoch in range(max_epochs):
-    epoch_loss = 0.0
-    for x_batch, y_batch, v_batch, emb_batch in train_loader:
-        optimizer.zero_grad()  # 每次传播时清空梯度，不然会累加
-        dist, _ = model(x_batch, v_batch, emb_batch)
-        # loss 的维度是 [batch_size, decoder_length, 1]，需要 squeeze(-1) 去掉最后一维
-        loss = -dist.log_prob(y_batch.unsqueeze(-1))  # 极大似然，维度要对齐
-        # loss = loss.squeeze(-1)
-        loss = loss.mean()  # loss 对所有值取平均，没有指定 dim，默认对所有维度取平均
-        loss.backward()
-        optimizer.step()
-        epoch_loss += loss.item()
 
-    epoch_loss /= len(train_loader)  # 平均每个 batch 的 loss
-    if epoch_loss < best_loss:
-        best_loss = epoch_loss
-        counter = 0
-    else:
-        counter += 1
-    if (epoch + 1) % 100 == 0:
-        print(f"Epoch {epoch + 1}/{max_epochs}, Train Loss: {epoch_loss:.6f}")
-    if counter >= patience:
-        print(f"Final epoch {epoch + 1}/{max_epochs}, Train Loss: {epoch_loss:.6f}")
-        break
+@torch.no_grad()
+def predict(model, loader, encoder_length, decoder_length, num_scenarios):
+    """Return samples with shape [items, scenarios, forecast horizon]."""
+    if num_scenarios < 1 or encoder_length < 2 or decoder_length < 1:
+        raise ValueError("invalid number of scenarios or sequence length")
+    model.eval()
+    predictions = []
+    for x, _, v, emb in loader:
+        if x.size(1) != encoder_length + decoder_length - 1:
+            raise ValueError(
+                "test input length does not match encoder and decoder lengths"
+            )
+        # 先用历史输入初始化状态，再为每个样本场景复制一份状态。
+        _, (h, c) = model(x[:, : encoder_length - 1], v, emb)
+        h = h.repeat_interleave(num_scenarios, dim=1)
+        c = c.repeat_interleave(num_scenarios, dim=1)
+        scale = v.repeat_interleave(num_scenarios, dim=0)
+        item = emb.repeat_interleave(num_scenarios, dim=0)
+        future = x[:, encoder_length - 1 :].repeat_interleave(num_scenarios, dim=0)
+        previous = future[:, :1, :1]
+        samples = []
+        for step in range(decoder_length):
+            step_input = torch.cat((previous, future[:, step : step + 1, 1:]), dim=-1)
+            dist, (h, c) = model(step_input, scale, item, h, c)
+            sample = dist.sample()
+            samples.append(sample[:, 0, 0])
+            # 将当前场景的采样值缩放后作为下一时间步的输入。
+            previous = sample / scale
+        predictions.append(
+            torch.stack(samples, dim=-1).reshape(
+                x.size(0), num_scenarios, decoder_length
+            )
+        )
+    if not predictions:
+        raise ValueError("test loader must not be empty")
+    return torch.cat(predictions, dim=0)
 
-# 预测
-model.eval()  # 切换到评估模式
-scenarios = []
-with torch.no_grad():  # 告诉 PyTorch，“接下来的计算不需要记录梯度（Gradients）”
-    prediction_dist, _ = model(x_test, v_test, emb_test)  # 自动调用里面的 forward 函数
-    for _ in range(num_scenarios):
-        pass
+
+def save_forecasts(raw_data, samples, train_length, output_dir, plot_item=0):
+    """Save forecasts for all items and a forecast plot for one item."""
+    if not 0 <= plot_item < raw_data.shape[1]:
+        raise ValueError("plot_item must be a valid zero-based item index")
+    samples = samples.detach().cpu().numpy()
+    mean = samples.mean(axis=1)
+    lower, median, upper = np.quantile(samples, [0.1, 0.5, 0.9], axis=1)
+    horizon = samples.shape[2]
+    dates = raw_data.index[train_length : train_length + horizon]
+    actual = raw_data.iloc[train_length : train_length + horizon].to_numpy().T
+    frame = pd.DataFrame(
+        {
+            "item": np.repeat(raw_data.columns.to_numpy(), horizon),
+            "month": np.tile(dates.astype(str), len(raw_data.columns)),
+            "actual": actual.ravel(),
+            "mean": mean.ravel(),
+            "median": median.ravel(),
+            "p10": lower.ravel(),
+            "p90": upper.ravel(),
+        }
+    )
+    output_dir = Path(output_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    frame.to_csv(output_dir / "forecast.csv", index=False)
+    history_start = max(0, train_length - 24)
+    history_dates = raw_data.index[history_start:train_length]
+    if isinstance(history_dates, pd.PeriodIndex):
+        history_dates = history_dates.to_timestamp()
+        dates = dates.to_timestamp()
+    forecast_dates = dates
+    fig, ax = plt.subplots(figsize=(10, 5))
+    ax.plot(
+        history_dates,
+        raw_data.iloc[history_start:train_length, plot_item],
+        label="History",
+    )
+    ax.plot(forecast_dates, actual[plot_item], marker="o", label="Actual")
+    ax.plot(forecast_dates, mean[plot_item], marker="o", label="Forecast mean")
+    ax.fill_between(
+        forecast_dates,
+        lower[plot_item],
+        upper[plot_item],
+        alpha=0.2,
+        label="80% prediction interval",
+    )
+    ax.set(
+        title=f"DeepAR forecast: {raw_data.columns[plot_item]}",
+        xlabel="Month",
+        ylabel="Demand",
+    )
+    ax.grid(True, alpha=0.3)
+    ax.legend()
+    fig.autofmt_xdate()
+    fig.tight_layout()
+    fig.savefig(output_dir / "forecast.png", dpi=150)
+    plt.close(fig)
+    return frame
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--epochs", type=int, default=1000)
+    parser.add_argument("--patience", type=int, default=10)
+    parser.add_argument("--scenarios", type=int, default=100)
+    parser.add_argument(
+        "--plot-item", type=int, default=0, help="zero-based product index"
+    )
+    parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument(
+        "--output-dir", type=Path, default=Path(__file__).resolve().parent / "output"
+    )
+    args = parser.parse_args()
+    if min(args.epochs, args.patience, args.scenarios) < 1:
+        parser.error("--epochs, --patience and --scenarios must be positive")
+
+    torch.manual_seed(args.seed)
+    encoder_length, decoder_length, train_length = 8, 8, 43
+    raw_data = get_raw_data()
+    if not 0 <= args.plot_item < raw_data.shape[1]:
+        parser.error("--plot-item must be a valid zero-based product index")
+    x_train, x_test, y_train, y_test, v_train, v_test, emb_train, emb_test = (
+        create_sequence(raw_data, train_length, encoder_length, decoder_length)
+    )
+    train_dataset = TensorDataset(x_train, y_train, v_train, emb_train)
+    test_dataset = TensorDataset(x_test, y_test, v_test, emb_test)
+    # 训练集按缩放值加权、有放回地抽样；测试集不加权抽样。
+    sampler = WeightedRandomSampler(
+        v_train[:, 0, 0], len(train_dataset), replacement=True
+    )
+    train_loader = DataLoader(train_dataset, batch_size=64, sampler=sampler)
+    test_loader = DataLoader(test_dataset, batch_size=64, shuffle=False)
+    model = DeepARLSTM(x_train.shape[-1] + 1, 1, 40, 3, raw_data.shape[1], 1)
+    with torch.no_grad():
+        for name, param in model.lstm.named_parameters():
+            if "bias_ih" in name:
+                # LSTM 的四个门依次为输入、遗忘、候选、输出；将遗忘门偏置初始化为 1。
+                param[param.size(0) // 4 : param.size(0) // 2].fill_(1.0)
+    train_model(model, train_loader, args.epochs, args.patience)
+    samples = predict(
+        model, test_loader, encoder_length, decoder_length, args.scenarios
+    )
+    frame = save_forecasts(
+        raw_data, samples, train_length, args.output_dir, args.plot_item
+    )
+    mae = np.mean(np.abs(frame["actual"] - frame["mean"]))
+    print(f"Forecast MAE: {mae:.4f}; saved results to {args.output_dir}")
+
+
+if __name__ == "__main__":
+    main()
